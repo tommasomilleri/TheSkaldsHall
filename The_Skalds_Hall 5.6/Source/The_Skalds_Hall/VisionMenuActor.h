@@ -1,19 +1,22 @@
 #pragma once
+
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "VisionMenuActor.generated.h"
+
 class UWidgetComponent;
 class UWidgetInteractionComponent;
 class UStaticMeshComponent;
 class UMaterialInterface;
-class UInputAction;
-class UInputMappingContext;
+
 UCLASS()
 class THE_SKALDS_HALL_API AVisionMenuActor : public AActor
 {
 	GENERATED_BODY()
+
 public:
 	AVisionMenuActor();
+
 	UPROPERTY(VisibleAnywhere, Category = "Menu")
 	TObjectPtr<UWidgetComponent> MenuWidget;
 
@@ -43,36 +46,34 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Menu")
 	bool IsMenuOpen() const { return bOpen; }
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaTime) override;
+
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Menu|Laser")
 	TObjectPtr<UStaticMeshComponent> LaserLeft;
+
 	UPROPERTY(VisibleAnywhere, Category = "Menu|Laser")
 	TObjectPtr<UStaticMeshComponent> LaserRight;
 
-	UPROPERTY() TObjectPtr<UMaterialInterface> LaserBaseMaterial;
-	UPROPERTY() TObjectPtr<UInputAction> InteractLeftAction;
-	UPROPERTY() TObjectPtr<UInputAction> InteractRightAction;
-	UPROPERTY() TObjectPtr<UInputMappingContext> MenuMappingContext;
-	UPROPERTY(Transient) TObjectPtr<UWidgetInteractionComponent> PointerLeft;
-	UPROPERTY(Transient) TObjectPtr<UWidgetInteractionComponent> PointerRight;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> LaserBaseMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UWidgetInteractionComponent> PointerLeft;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UWidgetInteractionComponent> PointerRight;
 
 	bool bOpen = false;
-	bool bInputBound = false;
 	bool bRepositioning = false;
 
 	void SetMenuOpen(bool bNewOpen);
-	void BindMenuInput();
 	void FindPointers();
 	void ReleasePointers();
 	void UpdateLaser(const UWidgetInteractionComponent* Pointer, UStaticMeshComponent* Laser) const;
-
-	void OnLeftPressed();
-	void OnLeftReleased();
-	void OnRightPressed();
-	void OnRightReleased();
 
 	bool GetPlayerView(FVector& OutLocation, FRotator& OutRotation) const;
 	FVector ComputeTargetLocation() const;

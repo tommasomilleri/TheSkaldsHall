@@ -7,6 +7,7 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
+#include "Components/WidgetSwitcher.h"
 #include "Components/Slider.h"
 #include "Components/CheckBox.h"
 #include "Components/Button.h"
@@ -20,14 +21,16 @@
 
 namespace VisionStyle
 {
-	const FLinearColor PanelBg(0.01f, 0.01f, 0.015f, 0.35f);
-	const FLinearColor PanelEdge(1.f, 1.f, 1.f, 0.22f);
-	const FLinearColor CardBg(1.f, 1.f, 1.f, 0.05f);
-	const FLinearColor CardEdge(1.f, 1.f, 1.f, 0.10f);
+	const FLinearColor PanelBg(0.01f, 0.01f, 0.015f, 0.42f);
+	const FLinearColor PanelEdge(1.f, 1.f, 1.f, 0.24f);
+	const FLinearColor CardBg(1.f, 1.f, 1.f, 0.06f);
+	const FLinearColor CardEdge(1.f, 1.f, 1.f, 0.12f);
 	const FLinearColor TextPrimary(1.f, 1.f, 1.f, 0.96f);
-	const FLinearColor TextSecondary(1.f, 1.f, 1.f, 0.55f);
+	const FLinearColor TextSecondary(1.f, 1.f, 1.f, 0.58f);
 	const FLinearColor SliderTrack(1.f, 1.f, 1.f, 0.22f);
 	const FLinearColor Accent(1.f, 1.f, 1.f, 1.f);
+	const FLinearColor ActiveTabBg(0.85f, 0.68f, 0.30f, 0.38f);
+	const FLinearColor ActiveTabEdge(0.95f, 0.80f, 0.45f, 0.65f);
 
 	const FName MainMenuLevel(TEXT("/Game/Livelli/MenuPrincipale"));
 }
@@ -43,43 +46,85 @@ TSharedRef<SWidget> UVisionMenuWidget::RebuildWidget()
 	Root->SetContent(Column);
 	if (UBorderSlot* BSlot = Cast<UBorderSlot>(Column->Slot))
 	{
-		BSlot->SetPadding(FMargin(34.f, 30.f));
+		BSlot->SetPadding(FMargin(32.f, 26.f));
 	}
 
-	UTextBlock* Title = MakeText(TEXT("Impostazioni"), 30.f, TextPrimary);
+	UTextBlock* Title = MakeText(TEXT("The Skald's Hall"), 28.f, TextPrimary);
 	{
 		FSlateFontInfo F = Title->GetFont();
 		F.TypefaceFontName = FName("Bold");
 		Title->SetFont(F);
 	}
 	UVerticalBoxSlot* TitleSlot = Column->AddChildToVerticalBox(Title);
-	TitleSlot->SetPadding(FMargin(6.f, 0.f, 0.f, 4.f));
+	TitleSlot->SetPadding(FMargin(6.f, 0.f, 0.f, 2.f));
 
-	UTextBlock* Subtitle = MakeText(TEXT("Esperienza VR"), 14.f, TextSecondary);
+	UTextBlock* Subtitle = MakeText(TEXT("Impostazioni esperienza VR & Gameplay"), 14.f, TextSecondary);
 	UVerticalBoxSlot* SubSlot = Column->AddChildToVerticalBox(Subtitle);
-	SubSlot->SetPadding(FMargin(6.f, 0.f, 0.f, 22.f));
+	SubSlot->SetPadding(FMargin(6.f, 0.f, 0.f, 16.f));
+
+	// Tab bar
+	ComfortTabButton = MakePillButton(TEXT("Comfort VR"));
+	GameplayTabButton = MakePillButton(TEXT("Gameplay"));
+	UVerticalBoxSlot* TabSlot = Column->AddChildToVerticalBox(MakeButtonRow(ComfortTabButton, GameplayTabButton));
+	TabSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 16.f));
+
+	// Switcher delle due pagine
+	ContentSwitcher = WidgetTree->ConstructWidget<UWidgetSwitcher>(UWidgetSwitcher::StaticClass());
+	UVerticalBoxSlot* SwitchSlot = Column->AddChildToVerticalBox(ContentSwitcher);
+	SwitchSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+
+	// ---------- Pagina 0: Comfort VR ----------
+	UVerticalBox* ComfortPage = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 
 	VolumeSlider = MakeVisionSlider(0.f, 1.f);
 	VolumeValueText = MakeText(TEXT("100%"), 15.f, TextSecondary);
-	Column->AddChildToVerticalBox(MakeCard(TEXT("Volume"), VolumeSlider, VolumeValueText));
+	ComfortPage->AddChildToVerticalBox(MakeCard(TEXT("Volume"), VolumeSlider, VolumeValueText));
 
 	HeightSlider = MakeVisionSlider(-30.f, 30.f);
 	HeightValueText = MakeText(TEXT("0 cm"), 15.f, TextSecondary);
-	Column->AddChildToVerticalBox(MakeCard(TEXT("Altezza"), HeightSlider, HeightValueText));
+	ComfortPage->AddChildToVerticalBox(MakeCard(TEXT("Altezza"), HeightSlider, HeightValueText));
 
 	SeatedCheck = WidgetTree->ConstructWidget<UCheckBox>(UCheckBox::StaticClass());
 	SeatedCheck->SetRenderScale(FVector2D(1.4f, 1.4f));
-	Column->AddChildToVerticalBox(MakeCard(TEXT("Modalita' seduti"), SeatedCheck, nullptr));
+	ComfortPage->AddChildToVerticalBox(MakeCard(TEXT("Modalita' seduti"), SeatedCheck, nullptr));
 
+	HapticsCheck = WidgetTree->ConstructWidget<UCheckBox>(UCheckBox::StaticClass());
+	HapticsCheck->SetRenderScale(FVector2D(1.4f, 1.4f));
+	ComfortPage->AddChildToVerticalBox(MakeCard(TEXT("Vibrazione controller"), HapticsCheck, nullptr));
+
+	ContentSwitcher->AddChild(ComfortPage);
+
+	// ---------- Pagina 1: Gameplay ----------
+	UVerticalBox* GameplayPage = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+
+	ThrowScaleSlider = MakeVisionSlider(0.6f, 2.0f);
+	ThrowScaleValueText = MakeText(TEXT("1.2x"), 15.f, TextSecondary);
+	GameplayPage->AddChildToVerticalBox(MakeCard(TEXT("Forza lancio"), ThrowScaleSlider, ThrowScaleValueText));
+
+	ReturnHomeCheck = WidgetTree->ConstructWidget<UCheckBox>(UCheckBox::StaticClass());
+	ReturnHomeCheck->SetRenderScale(FVector2D(1.4f, 1.4f));
+	GameplayPage->AddChildToVerticalBox(MakeCard(TEXT("Ritorno automatico oggetti"), ReturnHomeCheck, nullptr));
+
+	EasyAxeCheck = WidgetTree->ConstructWidget<UCheckBox>(UCheckBox::StaticClass());
+	EasyAxeCheck->SetRenderScale(FVector2D(1.4f, 1.4f));
+	GameplayPage->AddChildToVerticalBox(MakeCard(TEXT("Ascia facilitata"), EasyAxeCheck, nullptr));
+
+	ResetTargetButton = MakePillButton(TEXT("Azzera punteggio bersaglio"));
+	UVerticalBoxSlot* ResetSlot = GameplayPage->AddChildToVerticalBox(ResetTargetButton);
+	ResetSlot->SetPadding(FMargin(0.f, 6.f, 0.f, 0.f));
+
+	ContentSwitcher->AddChild(GameplayPage);
+
+	// ---------- Azioni fisse in basso ----------
 	RecenterButton = MakePillButton(TEXT("Ricentra vista"));
 	ResumeButton = MakePillButton(TEXT("Riprendi"));
 	MainMenuButton = MakePillButton(TEXT("Menu principale"));
 	QuitButton = MakePillButton(TEXT("Esci dal gioco"));
 
 	UVerticalBoxSlot* RowSlot = Column->AddChildToVerticalBox(MakeButtonRow(RecenterButton, ResumeButton));
-	RowSlot->SetPadding(FMargin(0.f, 18.f, 0.f, 0.f));
-	RowSlot = Column->AddChildToVerticalBox(MakeButtonRow(MainMenuButton, QuitButton));
 	RowSlot->SetPadding(FMargin(0.f, 12.f, 0.f, 0.f));
+	RowSlot = Column->AddChildToVerticalBox(MakeButtonRow(MainMenuButton, QuitButton));
+	RowSlot->SetPadding(FMargin(0.f, 10.f, 0.f, 0.f));
 
 	return Super::RebuildWidget();
 }
@@ -88,40 +133,34 @@ void UVisionMenuWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
-	if (VolumeSlider)
-	{
-		VolumeSlider->OnValueChanged.AddUniqueDynamic(this, &UVisionMenuWidget::HandleVolumeChanged);
-	}
-	if (HeightSlider)
-	{
-		HeightSlider->OnValueChanged.AddUniqueDynamic(this, &UVisionMenuWidget::HandleHeightChanged);
-	}
-	if (SeatedCheck)
-	{
-		SeatedCheck->OnCheckStateChanged.AddUniqueDynamic(this, &UVisionMenuWidget::HandleSeatedChanged);
-	}
-	if (RecenterButton)
-	{
-		RecenterButton->OnClicked.AddUniqueDynamic(this, &UVisionMenuWidget::HandleRecenterClicked);
-	}
-	if (ResumeButton)
-	{
-		ResumeButton->OnClicked.AddUniqueDynamic(this, &UVisionMenuWidget::HandleResumeClicked);
-	}
-	if (MainMenuButton)
-	{
-		MainMenuButton->OnClicked.AddUniqueDynamic(this, &UVisionMenuWidget::HandleMainMenuClicked);
-	}
-	if (QuitButton)
-	{
-		QuitButton->OnClicked.AddUniqueDynamic(this, &UVisionMenuWidget::HandleQuitClicked);
-	}
+	if (ComfortTabButton)  ComfortTabButton->OnClicked.AddUniqueDynamic(this, &UVisionMenuWidget::HandleComfortTabClicked);
+	if (GameplayTabButton) GameplayTabButton->OnClicked.AddUniqueDynamic(this, &UVisionMenuWidget::HandleGameplayTabClicked);
+
+	if (VolumeSlider)      VolumeSlider->OnValueChanged.AddUniqueDynamic(this, &UVisionMenuWidget::HandleVolumeChanged);
+	if (HeightSlider)      HeightSlider->OnValueChanged.AddUniqueDynamic(this, &UVisionMenuWidget::HandleHeightChanged);
+	if (SeatedCheck)       SeatedCheck->OnCheckStateChanged.AddUniqueDynamic(this, &UVisionMenuWidget::HandleSeatedChanged);
+	if (HapticsCheck)      HapticsCheck->OnCheckStateChanged.AddUniqueDynamic(this, &UVisionMenuWidget::HandleHapticsChanged);
+
+	if (ThrowScaleSlider)  ThrowScaleSlider->OnValueChanged.AddUniqueDynamic(this, &UVisionMenuWidget::HandleThrowScaleChanged);
+	if (ReturnHomeCheck)   ReturnHomeCheck->OnCheckStateChanged.AddUniqueDynamic(this, &UVisionMenuWidget::HandleReturnHomeChanged);
+	if (EasyAxeCheck)      EasyAxeCheck->OnCheckStateChanged.AddUniqueDynamic(this, &UVisionMenuWidget::HandleEasyAxeChanged);
+	if (ResetTargetButton) ResetTargetButton->OnClicked.AddUniqueDynamic(this, &UVisionMenuWidget::HandleResetTargetClicked);
+
+	if (RecenterButton)    RecenterButton->OnClicked.AddUniqueDynamic(this, &UVisionMenuWidget::HandleRecenterClicked);
+	if (ResumeButton)      ResumeButton->OnClicked.AddUniqueDynamic(this, &UVisionMenuWidget::HandleResumeClicked);
+	if (MainMenuButton)    MainMenuButton->OnClicked.AddUniqueDynamic(this, &UVisionMenuWidget::HandleMainMenuClicked);
+	if (QuitButton)        QuitButton->OnClicked.AddUniqueDynamic(this, &UVisionMenuWidget::HandleQuitClicked);
 
 	if (UVRSettingsSubsystem* S = GetSettings())
 	{
-		if (VolumeSlider) { VolumeSlider->SetValue(S->GetMasterVolume()); }
-		if (HeightSlider) { HeightSlider->SetValue(S->GetHeightOffset()); }
-		if (SeatedCheck) { SeatedCheck->SetIsChecked(S->IsSeatedMode()); }
+		if (VolumeSlider)     VolumeSlider->SetValue(S->GetMasterVolume());
+		if (HeightSlider)     HeightSlider->SetValue(S->GetHeightOffset());
+		if (SeatedCheck)      SeatedCheck->SetIsChecked(S->IsSeatedMode());
+		if (HapticsCheck)     HapticsCheck->SetIsChecked(S->IsHapticsEnabled());
+
+		if (ThrowScaleSlider) ThrowScaleSlider->SetValue(S->GetThrowVelocityScale());
+		if (ReturnHomeCheck)  ReturnHomeCheck->SetIsChecked(S->IsAutoReturnObjects());
+		if (EasyAxeCheck)     EasyAxeCheck->SetIsChecked(S->IsEasyAxeMode());
 
 		if (VolumeValueText)
 		{
@@ -133,15 +172,32 @@ void UVisionMenuWidget::NativeConstruct()
 			HeightValueText->SetText(FText::FromString(
 				FString::Printf(TEXT("%d cm"), FMath::RoundToInt(S->GetHeightOffset()))));
 		}
+		if (ThrowScaleValueText)
+		{
+			ThrowScaleValueText->SetText(FText::FromString(
+				FString::Printf(TEXT("%.1fx"), S->GetThrowVelocityScale())));
+		}
 	}
+
+	SetActiveTab(0);
 }
+
+void UVisionMenuWidget::SetActiveTab(int32 TabIndex)
+{
+	if (ContentSwitcher)
+	{
+		ContentSwitcher->SetActiveWidgetIndex(TabIndex);
+	}
+	ApplyPillStyle(ComfortTabButton, TabIndex == 0);
+	ApplyPillStyle(GameplayTabButton, TabIndex == 1);
+}
+
+void UVisionMenuWidget::HandleComfortTabClicked() { SetActiveTab(0); }
+void UVisionMenuWidget::HandleGameplayTabClicked() { SetActiveTab(1); }
 
 void UVisionMenuWidget::HandleVolumeChanged(float Value)
 {
-	if (UVRSettingsSubsystem* S = GetSettings())
-	{
-		S->SetMasterVolume(Value);
-	}
+	if (UVRSettingsSubsystem* S = GetSettings()) S->SetMasterVolume(Value);
 	if (VolumeValueText)
 	{
 		VolumeValueText->SetText(FText::FromString(
@@ -151,10 +207,7 @@ void UVisionMenuWidget::HandleVolumeChanged(float Value)
 
 void UVisionMenuWidget::HandleHeightChanged(float Value)
 {
-	if (UVRSettingsSubsystem* S = GetSettings())
-	{
-		S->SetHeightOffset(Value);
-	}
+	if (UVRSettingsSubsystem* S = GetSettings()) S->SetHeightOffset(Value);
 	if (HeightValueText)
 	{
 		HeightValueText->SetText(FText::FromString(
@@ -164,18 +217,41 @@ void UVisionMenuWidget::HandleHeightChanged(float Value)
 
 void UVisionMenuWidget::HandleSeatedChanged(bool bChecked)
 {
-	if (UVRSettingsSubsystem* S = GetSettings())
+	if (UVRSettingsSubsystem* S = GetSettings()) S->SetSeatedMode(bChecked);
+}
+
+void UVisionMenuWidget::HandleHapticsChanged(bool bChecked)
+{
+	if (UVRSettingsSubsystem* S = GetSettings()) S->SetHapticsEnabled(bChecked);
+}
+
+void UVisionMenuWidget::HandleThrowScaleChanged(float Value)
+{
+	if (UVRSettingsSubsystem* S = GetSettings()) S->SetThrowVelocityScale(Value);
+	if (ThrowScaleValueText)
 	{
-		S->SetSeatedMode(bChecked);
+		ThrowScaleValueText->SetText(FText::FromString(FString::Printf(TEXT("%.1fx"), Value)));
 	}
+}
+
+void UVisionMenuWidget::HandleReturnHomeChanged(bool bChecked)
+{
+	if (UVRSettingsSubsystem* S = GetSettings()) S->SetAutoReturnObjects(bChecked);
+}
+
+void UVisionMenuWidget::HandleEasyAxeChanged(bool bChecked)
+{
+	if (UVRSettingsSubsystem* S = GetSettings()) S->SetEasyAxeMode(bChecked);
+}
+
+void UVisionMenuWidget::HandleResetTargetClicked()
+{
+	if (UVRSettingsSubsystem* S = GetSettings()) S->ResetAllTargets();
 }
 
 void UVisionMenuWidget::HandleRecenterClicked()
 {
-	if (UVRSettingsSubsystem* S = GetSettings())
-	{
-		S->RecenterView();
-	}
+	if (UVRSettingsSubsystem* S = GetSettings()) S->RecenterView();
 }
 
 void UVisionMenuWidget::HandleResumeClicked()
@@ -189,19 +265,13 @@ void UVisionMenuWidget::HandleResumeClicked()
 
 void UVisionMenuWidget::HandleMainMenuClicked()
 {
-	if (UVRSettingsSubsystem* S = GetSettings())
-	{
-		S->SaveSettings();
-	}
+	if (UVRSettingsSubsystem* S = GetSettings()) S->SaveSettings();
 	UGameplayStatics::OpenLevel(this, VisionStyle::MainMenuLevel);
 }
 
 void UVisionMenuWidget::HandleQuitClicked()
 {
-	if (UVRSettingsSubsystem* S = GetSettings())
-	{
-		S->SaveSettings();
-	}
+	if (UVRSettingsSubsystem* S = GetSettings()) S->SaveSettings();
 	UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
 }
 
@@ -230,11 +300,6 @@ UBorder* UVisionMenuWidget::MakeGlassPanel()
 	return Panel;
 }
 
-UWidget* UVisionMenuWidget::MakeRow(const FString& Label, UWidget* Control)
-{
-	return MakeCard(Label, Control, nullptr);
-}
-
 UWidget* UVisionMenuWidget::MakeCard(const FString& Label, UWidget* Control, UTextBlock* ValueText)
 {
 	using namespace VisionStyle;
@@ -253,7 +318,7 @@ UWidget* UVisionMenuWidget::MakeCard(const FString& Label, UWidget* Control, UTe
 	Card->SetContent(Row);
 	if (UBorderSlot* CSlotPad = Cast<UBorderSlot>(Row->Slot))
 	{
-		CSlotPad->SetPadding(FMargin(20.f, 16.f));
+		CSlotPad->SetPadding(FMargin(20.f, 14.f));
 	}
 
 	UTextBlock* LabelText = MakeText(Label, 17.f, TextPrimary);
@@ -269,14 +334,14 @@ UWidget* UVisionMenuWidget::MakeCard(const FString& Label, UWidget* Control, UTe
 	}
 
 	USizeBox* ControlBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	ControlBox->SetWidthOverride(230.f);
+	ControlBox->SetWidthOverride(220.f);
 	ControlBox->AddChild(Control);
 	UHorizontalBoxSlot* CSlot = Row->AddChildToHorizontalBox(ControlBox);
 	CSlot->SetVerticalAlignment(VAlign_Center);
 
 	UVerticalBox* Wrapper = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	UVerticalBoxSlot* WSlot = Wrapper->AddChildToVerticalBox(Card);
-	WSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 12.f));
+	WSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
 	return Wrapper;
 }
 
@@ -317,24 +382,24 @@ UTextBlock* UVisionMenuWidget::MakeText(const FString& Text, float Size, FLinear
 	return TB;
 }
 
-UButton* UVisionMenuWidget::MakePillButton(const FString& Label)
+void UVisionMenuWidget::ApplyPillStyle(UButton* Button, bool bSelected) const
 {
 	using namespace VisionStyle;
+	if (!Button) return;
 
-	UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
 	FButtonStyle Pill = Button->GetStyle();
 
 	FSlateBrush PillNormal;
 	PillNormal.DrawAs = ESlateBrushDrawType::RoundedBox;
-	PillNormal.TintColor = FLinearColor(1.f, 1.f, 1.f, 0.14f);
-	PillNormal.OutlineSettings.CornerRadii = FVector4(26.f, 26.f, 26.f, 26.f);
+	PillNormal.TintColor = bSelected ? ActiveTabBg : FLinearColor(1.f, 1.f, 1.f, 0.14f);
+	PillNormal.OutlineSettings.CornerRadii = FVector4(24.f, 24.f, 24.f, 24.f);
 	PillNormal.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
-	PillNormal.OutlineSettings.Width = 1.f;
-	PillNormal.OutlineSettings.Color = FLinearColor(1.f, 1.f, 1.f, 0.20f);
+	PillNormal.OutlineSettings.Width = bSelected ? 1.5f : 1.f;
+	PillNormal.OutlineSettings.Color = bSelected ? ActiveTabEdge : FLinearColor(1.f, 1.f, 1.f, 0.20f);
 	Pill.SetNormal(PillNormal);
 
 	FSlateBrush PillHover = PillNormal;
-	PillHover.TintColor = FLinearColor(1.f, 1.f, 1.f, 0.28f);
+	PillHover.TintColor = bSelected ? FLinearColor(0.90f, 0.72f, 0.34f, 0.48f) : FLinearColor(1.f, 1.f, 1.f, 0.28f);
 	Pill.SetHovered(PillHover);
 
 	FSlateBrush PillPressed = PillNormal;
@@ -342,8 +407,16 @@ UButton* UVisionMenuWidget::MakePillButton(const FString& Label)
 	Pill.SetPressed(PillPressed);
 
 	Button->SetStyle(Pill);
+}
 
-	UTextBlock* LabelText = MakeText(Label, 17.f, TextPrimary);
+UButton* UVisionMenuWidget::MakePillButton(const FString& Label)
+{
+	using namespace VisionStyle;
+
+	UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+	ApplyPillStyle(Button, false);
+
+	UTextBlock* LabelText = MakeText(Label, 16.f, TextPrimary);
 	{
 		FSlateFontInfo F = LabelText->GetFont();
 		F.TypefaceFontName = FName("Bold");
@@ -352,7 +425,7 @@ UButton* UVisionMenuWidget::MakePillButton(const FString& Label)
 	Button->AddChild(LabelText);
 	if (UButtonSlot* LabelSlot = Cast<UButtonSlot>(LabelText->Slot))
 	{
-		LabelSlot->SetPadding(FMargin(20.f, 13.f));
+		LabelSlot->SetPadding(FMargin(18.f, 12.f));
 		LabelSlot->SetHorizontalAlignment(HAlign_Center);
 	}
 	return Button;

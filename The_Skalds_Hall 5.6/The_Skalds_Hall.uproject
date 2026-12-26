@@ -103,6 +103,10 @@
 		{
 			"Name": "MetaHumanLiveLink",
 			"Enabled": true
+		},
+		{
+			"Name": "MetaXRAudio",
+			"Enabled": true
 		}
 	],
 	"TargetPlatforms": [

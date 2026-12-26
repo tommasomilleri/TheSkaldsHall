@@ -45,6 +45,7 @@ AVisionMenuActor::AVisionMenuActor()
 	{
 		Laser->SetupAttachment(Root);
 		if (CylinderMesh.Succeeded()) Laser->SetStaticMesh(CylinderMesh.Object);
+		if (LaserBaseMaterial) Laser->SetMaterial(0, LaserBaseMaterial);
 		Laser->SetUsingAbsoluteLocation(true);
 		Laser->SetUsingAbsoluteRotation(true);
 		Laser->SetUsingAbsoluteScale(true);
@@ -52,6 +53,27 @@ AVisionMenuActor::AVisionMenuActor()
 		Laser->SetCastShadow(false);
 		Laser->SetGenerateOverlapEvents(false);
 		Laser->SetVisibility(false);
+	}
+
+	CursorLeft = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CursorLeft"));
+	CursorRight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CursorRight"));
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneMesh(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CursorMat(TEXT("/Game/Materials/M_VRCursorDot.M_VRCursorDot"));
+	if (CursorMat.Succeeded()) CursorMaterial = CursorMat.Object;
+
+	for (UStaticMeshComponent* Cursor : { CursorLeft.Get(), CursorRight.Get() })
+	{
+		Cursor->SetupAttachment(Root);
+		if (PlaneMesh.Succeeded()) Cursor->SetStaticMesh(PlaneMesh.Object);
+		if (CursorMaterial) Cursor->SetMaterial(0, CursorMaterial);
+		Cursor->SetUsingAbsoluteLocation(true);
+		Cursor->SetUsingAbsoluteRotation(true);
+		Cursor->SetUsingAbsoluteScale(true);
+		Cursor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Cursor->SetCastShadow(false);
+		Cursor->SetGenerateOverlapEvents(false);
+		Cursor->SetVisibility(false);
 	}
 }
 
@@ -61,11 +83,30 @@ void AVisionMenuActor::BeginPlay()
 
 	for (UStaticMeshComponent* Laser : { LaserLeft.Get(), LaserRight.Get() })
 	{
-		if (!LaserBaseMaterial) break;
-		if (UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(LaserBaseMaterial, Laser))
+		if (!Laser) continue;
+
+		UMaterialInterface* BaseMat = Laser->GetMaterial(0);
+		if (!BaseMat) BaseMat = LaserBaseMaterial.Get();
+		if (!BaseMat) continue;
+
+		if (UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(BaseMat, Laser))
 		{
 			MID->SetVectorParameterValue(TEXT("Color"), LaserColor);
 			Laser->SetMaterial(0, MID);
+		}
+	}
+
+	for (UStaticMeshComponent* Cursor : { CursorLeft.Get(), CursorRight.Get() })
+	{
+		if (!Cursor) continue;
+
+		UMaterialInterface* BaseCursorMat = CursorMaterial ? CursorMaterial.Get() : Cursor->GetMaterial(0);
+		if (!BaseCursorMat) continue;
+
+		if (UMaterialInstanceDynamic* CursorMID = UMaterialInstanceDynamic::Create(BaseCursorMat, Cursor))
+		{
+			CursorMID->SetVectorParameterValue(TEXT("Color"), LaserColor);
+			Cursor->SetMaterial(0, CursorMID);
 		}
 	}
 
@@ -85,7 +126,7 @@ void AVisionMenuActor::SetMenuOpen(bool bNewOpen)
 	SetActorHiddenInGame(!bOpen);
 	SetActorTickEnabled(bOpen);
 	SetActorEnableCollision(bOpen);
-	MenuWidget->SetVisibility(bOpen);
+	if (MenuWidget) MenuWidget->SetVisibility(bOpen);
 
 	if (bOpen)
 	{
@@ -105,8 +146,10 @@ void AVisionMenuActor::SetMenuOpen(bool bNewOpen)
 	else
 	{
 		ReleasePointers();
-		LaserLeft->SetVisibility(false);
-		LaserRight->SetVisibility(false);
+		if (LaserLeft) LaserLeft->SetVisibility(false);
+		if (LaserRight) LaserRight->SetVisibility(false);
+		if (CursorLeft) CursorLeft->SetVisibility(false);
+		if (CursorRight) CursorRight->SetVisibility(false);
 	}
 }
 
@@ -154,11 +197,14 @@ void AVisionMenuActor::ReleasePointers()
 	}
 }
 
-void AVisionMenuActor::UpdateLaser(const UWidgetInteractionComponent* Pointer, UStaticMeshComponent* Laser) const
+void AVisionMenuActor::UpdateLaser(const UWidgetInteractionComponent* Pointer, UStaticMeshComponent* Laser, UStaticMeshComponent* Cursor) const
 {
+	if (!Laser) return;
+
 	if (!Pointer)
 	{
 		Laser->SetVisibility(false);
+		if (Cursor) Cursor->SetVisibility(false);
 		return;
 	}
 
@@ -166,9 +212,24 @@ void AVisionMenuActor::UpdateLaser(const UWidgetInteractionComponent* Pointer, U
 	const FVector Direction = Pointer->GetForwardVector();
 	float Length = FMath::Min(Pointer->InteractionDistance, 150.f);
 	const FHitResult& Hit = Pointer->GetLastHitResult();
+
 	if (Hit.bBlockingHit)
 	{
 		Length = FMath::Max(static_cast<float>(FVector::Dist(Start, Hit.ImpactPoint)), 1.f);
+		if (Cursor)
+		{
+			FVector Normal = Hit.ImpactNormal.GetSafeNormal();
+			if (Normal.IsNearlyZero()) Normal = -Direction;
+
+			const FRotator PlaneRot = FRotationMatrix::MakeFromZ(Normal).Rotator();
+			Cursor->SetWorldLocationAndRotation(Hit.ImpactPoint + Normal * 0.5f, PlaneRot);
+			Cursor->SetWorldScale3D(FVector(0.025f, 0.025f, 1.f));
+			Cursor->SetVisibility(true);
+		}
+	}
+	else if (Cursor)
+	{
+		Cursor->SetVisibility(false);
 	}
 
 	Laser->SetWorldLocationAndRotation(Start + Direction * (Length * 0.5f), FRotationMatrix::MakeFromZ(Direction).Rotator());
@@ -180,8 +241,8 @@ void AVisionMenuActor::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	UpdateLaser(PointerLeft, LaserLeft);
-	UpdateLaser(PointerRight, LaserRight);
+	UpdateLaser(PointerLeft, LaserLeft, CursorLeft);
+	UpdateLaser(PointerRight, LaserRight, CursorRight);
 
 	FVector ViewLoc;
 	FRotator ViewRot;

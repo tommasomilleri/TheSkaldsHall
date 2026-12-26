@@ -57,6 +57,14 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Menu|Laser")
 	TObjectPtr<UStaticMeshComponent> LaserRight;
+	UPROPERTY(VisibleAnywhere, Category = "Menu | Laser")
+	TObjectPtr<UStaticMeshComponent> CursorLeft;
+
+	UPROPERTY(VisibleAnywhere, Category = "Menu | Laser")
+	TObjectPtr<UStaticMeshComponent> CursorRight;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Menu | Laser")
+	TObjectPtr<UMaterialInterface> CursorMaterial;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> LaserBaseMaterial;
@@ -73,7 +81,7 @@ private:
 	void SetMenuOpen(bool bNewOpen);
 	void FindPointers();
 	void ReleasePointers();
-	void UpdateLaser(const UWidgetInteractionComponent* Pointer, UStaticMeshComponent* Laser) const;
+	void UpdateLaser(const UWidgetInteractionComponent* Pointer, UStaticMeshComponent* Laser, UStaticMeshComponent* Cursor) const;
 
 	bool GetPlayerView(FVector& OutLocation, FRotator& OutRotation) const;
 	FVector ComputeTargetLocation() const;

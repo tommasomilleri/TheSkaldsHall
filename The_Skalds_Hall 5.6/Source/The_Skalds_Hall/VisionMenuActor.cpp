@@ -38,7 +38,7 @@ AVisionMenuActor::AVisionMenuActor()
 	LaserRight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LaserRight"));
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BaseMat(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BaseMat(TEXT("/Game/Materials/M_VRLaser.M_VRLaser"));
 	if (BaseMat.Succeeded()) LaserBaseMaterial = BaseMat.Object;
 
 	for (UStaticMeshComponent* Laser : { LaserLeft.Get(), LaserRight.Get() })

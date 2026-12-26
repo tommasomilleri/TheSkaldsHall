@@ -17,15 +17,24 @@
 
 namespace
 {
-	const TCHAR* RightClickKeys[] = {
-		TEXT("OculusTouch_Right_Trigger_Click"), TEXT("ValveIndex_Right_Trigger_Click"),
-		TEXT("Vive_Right_Trigger_Click"), TEXT("MixedReality_Right_Trigger_Click"),
-		TEXT("LeftMouseButton")
-	};
-	const TCHAR* LeftClickKeys[] = {
-		TEXT("OculusTouch_Left_Trigger_Click"), TEXT("ValveIndex_Left_Trigger_Click"),
-		TEXT("Vive_Left_Trigger_Click"), TEXT("MixedReality_Left_Trigger_Click")
-	};
+	void ApplyPlayerInputMode(APlayerController* PC, bool bInHMDActive)
+	{
+		if (!PC) return;
+
+		if (bInHMDActive)
+		{
+			PC->bShowMouseCursor = false;
+			PC->SetInputMode(FInputModeGameOnly());
+		}
+		else
+		{
+			PC->bShowMouseCursor = true;
+			FInputModeGameAndUI Mode;
+			Mode.SetHideCursorDuringCapture(false);
+			Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+			PC->SetInputMode(Mode);
+		}
+	}
 }
 
 AMainMenuPawn::AMainMenuPawn()
@@ -59,6 +68,7 @@ AMainMenuPawn::AMainMenuPawn()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BaseMat(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+
 	if (CylinderMesh.Succeeded())
 	{
 		LeftLaser->SetStaticMesh(CylinderMesh.Object);
@@ -69,19 +79,23 @@ AMainMenuPawn::AMainMenuPawn()
 		LeftCursor->SetStaticMesh(SphereMesh.Object);
 		RightCursor->SetStaticMesh(SphereMesh.Object);
 	}
-	if (BaseMat.Succeeded()) LaserBaseMaterial = BaseMat.Object;
+	if (BaseMat.Succeeded())
+	{
+		LaserBaseMaterial = BaseMat.Object;
+	}
 
-	SetupHand(RightController, RightInteraction, RightLaser, RightCursor, 0);
-	SetupHand(LeftController, LeftInteraction, LeftLaser, LeftCursor, 1);
+	// Indici 1 e 2 per evitare conflitti con il puntatore hardware del mouse (0).
+	SetupHand(RightController, RightInteraction, RightLaser, RightCursor, 1);
+	SetupHand(LeftController, LeftInteraction, LeftLaser, LeftCursor, 2);
 
-	ClickRightAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_MenuClickRight"));
-	ClickRightAction->ValueType = EInputActionValueType::Boolean;
-	ClickLeftAction = CreateDefaultSubobject<UInputAction>(TEXT("IA_MenuClickLeft"));
-	ClickLeftAction->ValueType = EInputActionValueType::Boolean;
+	// Asset reali su disco: necessari affinche' OpenXR registri i grilletti nell'Action Set.
+	static ConstructorHelpers::FObjectFinder<UInputAction> RightAct(TEXT("/Game/Menu/Input/IA_MenuClickRight.IA_MenuClickRight"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> LeftAct(TEXT("/Game/Menu/Input/IA_MenuClickLeft.IA_MenuClickLeft"));
+	static ConstructorHelpers::FObjectFinder<UInputMappingContext> MenuIMC(TEXT("/Game/Menu/Input/IMC_MainMenu.IMC_MainMenu"));
 
-	MenuMappingContext = CreateDefaultSubobject<UInputMappingContext>(TEXT("IMC_MainMenu"));
-	for (const TCHAR* KeyName : RightClickKeys) MenuMappingContext->MapKey(ClickRightAction, FKey(KeyName));
-	for (const TCHAR* KeyName : LeftClickKeys)  MenuMappingContext->MapKey(ClickLeftAction, FKey(KeyName));
+	if (RightAct.Succeeded()) ClickRightAction = RightAct.Object;
+	if (LeftAct.Succeeded())  ClickLeftAction = LeftAct.Object;
+	if (MenuIMC.Succeeded())  MenuMappingContext = MenuIMC.Object;
 }
 
 void AMainMenuPawn::SetupHand(UMotionControllerComponent* HandController, UWidgetInteractionComponent* Interaction,
@@ -92,6 +106,7 @@ void AMainMenuPawn::SetupHand(UMotionControllerComponent* HandController, UWidge
 	Interaction->InteractionSource = EWidgetInteractionSource::World;
 	Interaction->PointerIndex = PointerIndex;
 	Interaction->VirtualUserIndex = PointerIndex;
+	Interaction->bEnableHitTesting = true;
 	Interaction->bShowDebug = false;
 
 	for (UStaticMeshComponent* M : { Laser, Cursor })
@@ -101,8 +116,12 @@ void AMainMenuPawn::SetupHand(UMotionControllerComponent* HandController, UWidge
 		M->SetCastShadow(false);
 		M->SetGenerateOverlapEvents(false);
 	}
+
 	// Il cilindro engine e' alto 100 cm lungo Z: Pitch -90 porta Z sul +X del puntatore.
 	Laser->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
+	Laser->SetRelativeLocation(FVector(InteractionDistance * 0.5f, 0.f, 0.f));
+	Laser->SetRelativeScale3D(FVector(LaserThickness / 100.f, LaserThickness / 100.f, InteractionDistance / 100.f));
+
 	Cursor->SetRelativeScale3D(FVector(0.03f));
 	Cursor->SetVisibility(false);
 }
@@ -112,24 +131,48 @@ void AMainMenuPawn::BeginPlay()
 	Super::BeginPlay();
 
 	bHMDActive = UHeadMountedDisplayFunctionLibrary::IsHeadMountedDisplayEnabled();
+
+	RightInteraction->InteractionDistance = InteractionDistance;
+	LeftInteraction->InteractionDistance = InteractionDistance;
+
 	if (bHMDActive)
 	{
 		UHeadMountedDisplayFunctionLibrary::SetTrackingOrigin(EHMDTrackingOrigin::Stage);
+
+		RightInteraction->InteractionSource = EWidgetInteractionSource::World;
+		LeftInteraction->InteractionSource = EWidgetInteractionSource::World;
+		RightInteraction->bEnableHitTesting = true;
+		LeftInteraction->bEnableHitTesting = true;
+
 		ApplyLaserMaterial(LeftLaser);
 		ApplyLaserMaterial(RightLaser);
 		ApplyLaserMaterial(LeftCursor);
 		ApplyLaserMaterial(RightCursor);
+
+		LeftLaser->SetVisibility(true);
+		RightLaser->SetVisibility(true);
+
+		UpdateLaser(RightInteraction, RightLaser, RightCursor);
+		UpdateLaser(LeftInteraction, LeftLaser, LeftCursor);
 	}
 	else
 	{
 		Camera->bLockToHmd = false;
 		Camera->SetRelativeLocation(FVector(0.f, 0.f, DesktopEyeHeight));
+
 		RightInteraction->InteractionSource = EWidgetInteractionSource::Mouse;
+		RightInteraction->bEnableHitTesting = true;
+
 		LeftInteraction->SetActive(false);
 		LeftInteraction->bEnableHitTesting = false;
+
 		for (UStaticMeshComponent* M : { LeftLaser, RightLaser, LeftCursor, RightCursor })
+		{
 			M->SetVisibility(false);
+		}
 	}
+
+	ApplyPlayerInputMode(Cast<APlayerController>(GetController()), bHMDActive);
 }
 
 void AMainMenuPawn::ApplyLaserMaterial(UStaticMeshComponent* Mesh) const
@@ -146,12 +189,31 @@ void AMainMenuPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
+	bHMDActive = UHeadMountedDisplayFunctionLibrary::IsHeadMountedDisplayEnabled();
+
 	if (UEnhancedInputComponent* EIC = Cast<UEnhancedInputComponent>(PlayerInputComponent))
 	{
-		EIC->BindAction(ClickRightAction, ETriggerEvent::Started, this, &AMainMenuPawn::OnClickRightPressed);
-		EIC->BindAction(ClickRightAction, ETriggerEvent::Completed, this, &AMainMenuPawn::OnClickRightReleased);
-		EIC->BindAction(ClickLeftAction, ETriggerEvent::Started, this, &AMainMenuPawn::OnClickLeftPressed);
-		EIC->BindAction(ClickLeftAction, ETriggerEvent::Completed, this, &AMainMenuPawn::OnClickLeftReleased);
+		if (ClickRightAction)
+		{
+			EIC->BindAction(ClickRightAction, ETriggerEvent::Started, this, &AMainMenuPawn::OnClickRightPressed);
+			EIC->BindAction(ClickRightAction, ETriggerEvent::Completed, this, &AMainMenuPawn::OnClickRightReleased);
+			EIC->BindAction(ClickRightAction, ETriggerEvent::Canceled, this, &AMainMenuPawn::OnClickRightReleased);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[MainMenuPawn] Asset /Game/Menu/Input/IA_MenuClickRight non trovato."));
+		}
+
+		if (ClickLeftAction)
+		{
+			EIC->BindAction(ClickLeftAction, ETriggerEvent::Started, this, &AMainMenuPawn::OnClickLeftPressed);
+			EIC->BindAction(ClickLeftAction, ETriggerEvent::Completed, this, &AMainMenuPawn::OnClickLeftReleased);
+			EIC->BindAction(ClickLeftAction, ETriggerEvent::Canceled, this, &AMainMenuPawn::OnClickLeftReleased);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[MainMenuPawn] Asset /Game/Menu/Input/IA_MenuClickLeft non trovato."));
+		}
 	}
 	else
 	{
@@ -161,33 +223,41 @@ void AMainMenuPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC) return;
 
-	if (ULocalPlayer* LP = PC->GetLocalPlayer())
-		if (UEnhancedInputLocalPlayerSubsystem* Sub = LP->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
-			Sub->AddMappingContext(MenuMappingContext, 100);
-
-	if (!bHMDActive)
+	if (MenuMappingContext)
 	{
-		PC->bShowMouseCursor = true;
-		FInputModeGameAndUI Mode;
-		Mode.SetHideCursorDuringCapture(false);
-		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-		PC->SetInputMode(Mode);
+		if (ULocalPlayer* LP = PC->GetLocalPlayer())
+		{
+			if (UEnhancedInputLocalPlayerSubsystem* Sub = LP->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
+			{
+				Sub->AddMappingContext(MenuMappingContext, 100);
+			}
+		}
 	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[MainMenuPawn] Asset /Game/Menu/Input/IMC_MainMenu non trovato."));
+	}
+
+	ApplyPlayerInputMode(PC, bHMDActive);
 }
 
 void AMainMenuPawn::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	if (!bHMDActive) return;
+
 	UpdateLaser(RightInteraction, RightLaser, RightCursor);
 	UpdateLaser(LeftInteraction, LeftLaser, LeftCursor);
 }
 
 void AMainMenuPawn::UpdateLaser(UWidgetInteractionComponent* Interaction, UStaticMeshComponent* Laser, UStaticMeshComponent* Cursor) const
 {
+	if (!Interaction || !Laser || !Cursor) return;
+
 	float Length = InteractionDistance;
 	const FHitResult& Hit = Interaction->GetLastHitResult();
 	const bool bOverWidget = Interaction->IsOverHitTestVisibleWidget();
+
 	if (Hit.bBlockingHit)
 	{
 		const float HitDist = static_cast<float>(FVector::Dist(Interaction->GetComponentLocation(), Hit.ImpactPoint));
@@ -198,10 +268,45 @@ void AMainMenuPawn::UpdateLaser(UWidgetInteractionComponent* Interaction, UStati
 	Laser->SetRelativeScale3D(FVector(LaserThickness / 100.f, LaserThickness / 100.f, Length / 100.f));
 
 	Cursor->SetVisibility(bOverWidget);
-	if (bOverWidget) Cursor->SetRelativeLocation(FVector(Length, 0.f, 0.f));
+	if (bOverWidget)
+	{
+		Cursor->SetRelativeLocation(FVector(Length, 0.f, 0.f));
+	}
 }
 
-void AMainMenuPawn::OnClickRightPressed() { RightInteraction->PressPointerKey(EKeys::LeftMouseButton); }
-void AMainMenuPawn::OnClickRightReleased() { RightInteraction->ReleasePointerKey(EKeys::LeftMouseButton); }
-void AMainMenuPawn::OnClickLeftPressed() { if (bHMDActive) LeftInteraction->PressPointerKey(EKeys::LeftMouseButton); }
-void AMainMenuPawn::OnClickLeftReleased() { if (bHMDActive) LeftInteraction->ReleasePointerKey(EKeys::LeftMouseButton); }
+void AMainMenuPawn::OnClickRightPressed()
+{
+	if (RightInteraction) RightInteraction->PressPointerKey(EKeys::LeftMouseButton);
+}
+
+void AMainMenuPawn::OnClickRightReleased()
+{
+	if (RightInteraction) RightInteraction->ReleasePointerKey(EKeys::LeftMouseButton);
+}
+
+void AMainMenuPawn::OnClickLeftPressed()
+{
+	if (bHMDActive && LeftInteraction) LeftInteraction->PressPointerKey(EKeys::LeftMouseButton);
+}
+
+void AMainMenuPawn::OnClickLeftReleased()
+{
+	if (bHMDActive && LeftInteraction) LeftInteraction->ReleasePointerKey(EKeys::LeftMouseButton);
+}
+void AMainMenuPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (MenuMappingContext)
+	{
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			if (ULocalPlayer* LP = PC->GetLocalPlayer())
+			{
+				if (UEnhancedInputLocalPlayerSubsystem* Sub = LP->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
+				{
+					Sub->RemoveMappingContext(MenuMappingContext);
+				}
+			}
+		}
+	}
+	Super::EndPlay(EndPlayReason);
+}

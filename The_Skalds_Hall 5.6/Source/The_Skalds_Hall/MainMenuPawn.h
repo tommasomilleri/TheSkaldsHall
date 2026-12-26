@@ -51,6 +51,8 @@ public:
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 private:
 	UPROPERTY() TObjectPtr<UInputAction> ClickRightAction;
 	UPROPERTY() TObjectPtr<UInputAction> ClickLeftAction;

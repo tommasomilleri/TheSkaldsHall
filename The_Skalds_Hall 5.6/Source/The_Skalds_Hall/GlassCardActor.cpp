@@ -1,4 +1,5 @@
 #include "GlassCardActor.h"
+#include "LecternQuizActor.h"
 #include "SGlassCardWidget.h"
 #include "Components/WidgetComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -68,7 +69,7 @@ void AGlassCardActor::BeginPlay()
 	Super::BeginPlay();
 
 	BuildWidget();
-
+	GlassPanel->SetVisibility(GlassMaterial != nullptr);
 	if (GlassMaterial)
 	{
 		GlassPanel->SetMaterial(0, GlassMaterial);
@@ -153,6 +154,12 @@ void AGlassCardActor::Open()
 	SetActorHiddenInGame(false);
 	TargetScale = 1.f;
 	CardWidget->RequestRenderUpdate();
+	if (ALecternQuizActor* Quiz = Cast<ALecternQuizActor>(
+		UGameplayStatics::GetActorOfClass(this, ALecternQuizActor::StaticClass())))
+	{
+		Quiz->RegisterExhibitExplored(GetFName());
+	}
+
 
 	if (bWasHidden && FollowTarget)
 	{

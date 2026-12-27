@@ -184,6 +184,7 @@ private:
 	int32 CurrentQuestionIndex = 0;
 	int32 Score = 0;
 	FTimerHandle AdvanceTimerHandle;
+	FVector2D LastCollisionDrawSize = FVector2D::ZeroVector;
 
 	void BuildWidget();
 	void PopulateFallbackQuestions();

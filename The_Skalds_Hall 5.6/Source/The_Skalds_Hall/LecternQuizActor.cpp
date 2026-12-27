@@ -259,6 +259,8 @@ void ALecternQuizActor::ActivateQuiz()
 
 	RestartQuiz();
 	CardWidget->RecreatePhysicsState();
+	LastCollisionDrawSize = FVector2D::ZeroVector;
+
 	SetActorTickEnabled(true);
 	BP_OnQuizActivated();
 }
@@ -435,4 +437,14 @@ void ALecternQuizActor::Tick(float DeltaTime)
 
 	ApplyPose(ActivateAlpha, Bob);
 	UpdatePanelSize();
+	if (CardWidget && CardWidget->GetCollisionEnabled() != ECollisionEnabled::NoCollision)
+	{
+		const FVector2D CurrentSize = CardWidget->GetCurrentDrawSize();
+		if (!CurrentSize.IsNearlyZero() && !CurrentSize.Equals(LastCollisionDrawSize, 1.f))
+		{
+			LastCollisionDrawSize = CurrentSize;
+			CardWidget->RecreatePhysicsState();
+		}
+	}
+
 }

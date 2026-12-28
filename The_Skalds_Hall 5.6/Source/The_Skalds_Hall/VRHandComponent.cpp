@@ -374,3 +374,30 @@ void UVRHandComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	UpdateCurl(DeltaTime);
 	UpdateTouch();
 }
+bool UVRHandComponent::ForceGrab(UHandGrabComponent* GrabComp)
+{
+	UE_LOG(LogTemp, Warning, TEXT("[ForceGrab] Ctrl=%d GrabComp=%d IsHolding=%d IsGrabbed=%d"),
+		Controller != nullptr,
+		GrabComp != nullptr,
+		IsHolding(),
+		GrabComp ? GrabComp->IsGrabbed() : -1);
+
+	if (!Controller || !GrabComp || IsHolding()) return false;
+	if (GrabComp->IsGrabbed()) return false;
+
+	if (HoverObject.IsValid())
+	{
+		HoverObject->SetHighlighted(false, HighlightMaterial);
+		HoverObject = nullptr;
+	}
+	if (HoverHinge.IsValid())
+	{
+		HoverHinge->SetHighlighted(false, HighlightMaterial);
+		HoverHinge = nullptr;
+	}
+
+	HeldObject = GrabComp;
+	GrabComp->Grab(Controller);
+	Pulse(0.6f, 0.06f);
+	return true;
+}

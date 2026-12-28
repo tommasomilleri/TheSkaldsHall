@@ -24,7 +24,7 @@ void UObjectPoolComponent::BeginPlay()
 	{
 		AActor* A = World->SpawnActor<AActor>(PooledClass, FVector(0.f, 0.f, -10000.f), FRotator::ZeroRotator, SpawnParams);
 		if (!A) continue;
-		SetActive(A, false);
+		SetPooledActorActive(A, false);
 		Available.Add(A);
 		All.Add(A);
 	}
@@ -53,7 +53,7 @@ AActor* UObjectPoolComponent::Acquire(const FTransform& SpawnTransform)
 		AActor* A = Available.Pop();
 		if (!IsValid(A)) continue;
 		A->SetActorTransform(SpawnTransform, false, nullptr, ETeleportType::TeleportPhysics);
-		SetActive(A, true);
+		SetPooledActorActive(A, true);
 		return A;
 	}
 
@@ -67,12 +67,12 @@ void UObjectPoolComponent::Release(AActor* Actor)
 	if (!IsValid(Actor)) return;
 	if (Available.Contains(Actor)) return;
 
-	SetActive(Actor, false);
+	SetPooledActorActive(Actor, false);
 	Actor->SetActorLocation(FVector(0.f, 0.f, -10000.f), false, nullptr, ETeleportType::TeleportPhysics);
 	Available.Add(Actor);
 }
 
-void UObjectPoolComponent::SetActive(AActor* Actor, bool bActive) const
+void UObjectPoolComponent::SetPooledActorActive(AActor* Actor, bool bActive) const
 {
 	Actor->SetActorHiddenInGame(!bActive);
 	Actor->SetActorEnableCollision(bActive);

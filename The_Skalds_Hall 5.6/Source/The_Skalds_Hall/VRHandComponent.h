@@ -22,6 +22,9 @@ class THE_SKALDS_HALL_API UVRHandComponent : public USceneComponent
 
 public:
 	UVRHandComponent();
+	/** Forza la presa di uno specifico HandGrabComponent (es. all'arrivo di Mjolnir). */
+	UFUNCTION(BlueprintCallable, Category = "VR|Hand")
+	bool ForceGrab(UHandGrabComponent* GrabComp);
 
 	/** Da chiamare quando premi il grip. Ritorna true se ha preso qualcosa. */
 	UFUNCTION(BlueprintCallable, Category = "VR|Hand")

@@ -39,5 +39,6 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<AActor>> All;
 
-	void SetActive(AActor* Actor, bool bActive) const;
+	void SetPooledActorActive(AActor* Actor, bool bActive) const;
+
 };

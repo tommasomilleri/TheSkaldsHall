@@ -1,17 +1,42 @@
 #include "VRTeleportComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "NavigationSystem.h"
-#include "DrawDebugHelpers.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
-#include "TimerManager.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
 
 UVRTeleportComponent::UVRTeleportComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylFinder(
+		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	if (CylFinder.Succeeded())
+	{
+		CylinderMesh = CylFinder.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> LaserFinder(
+		TEXT("/Game/Materials/M_VRLaser.M_VRLaser"));
+	if (LaserFinder.Succeeded())
+	{
+		LaserMaterial = LaserFinder.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CursorFinder(
+		TEXT("/Game/Materials/M_VRCursorDot.M_VRCursorDot"));
+	if (CursorFinder.Succeeded())
+	{
+		CursorMaterial = CursorFinder.Object;
+	}
 }
 
 void UVRTeleportComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -20,6 +45,7 @@ void UVRTeleportComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		World->GetTimerManager().ClearTimer(FadeTimer);
 	}
+	HideVisuals();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -34,6 +60,7 @@ void UVRTeleportComponent::CancelAiming()
 {
 	Source = nullptr;
 	bHasValidDest = false;
+	HideVisuals();
 	static const TArray<FVector> Empty;
 	OnArcUpdated.Broadcast(Empty, FVector::ZeroVector, false);
 	SetComponentTickEnabled(false);
@@ -84,21 +111,9 @@ void UVRTeleportComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	{
 		Pts.Add(P.Location);
 	}
-	OnArcUpdated.Broadcast(Pts, ValidDestination, bHasValidDest);
 
-#if ENABLE_DRAW_DEBUG
-	const FColor Col = bHasValidDest ? FColor::Cyan : FColor::Red;
-	for (int32 i = 1; i < Result.PathData.Num(); ++i)
-	{
-		DrawDebugLine(World, Result.PathData[i - 1].Location,
-			Result.PathData[i].Location, Col, false, -1.f, 0, 0.6f);
-	}
-	if (bHasValidDest)
-	{
-		DrawDebugCylinder(World, ValidDestination,
-			ValidDestination + FVector(0.f, 0.f, 2.f), 35.f, 24, Col, false, -1.f);
-	}
-#endif
+	UpdateVisuals(Pts);
+	OnArcUpdated.Broadcast(Pts, ValidDestination, bHasValidDest);
 }
 
 void UVRTeleportComponent::ConfirmTeleport(float SnapYaw)
@@ -109,6 +124,8 @@ void UVRTeleportComponent::ConfirmTeleport(float SnapYaw)
 		CancelAiming();
 		return;
 	}
+
+	HideVisuals();
 
 	UWorld* World = GetWorld();
 	APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
@@ -149,4 +166,142 @@ void UVRTeleportComponent::DoTeleport(float SnapYaw)
 		OnTeleported.Broadcast(ValidDestination);
 	}
 	CancelAiming();
+}
+
+void UVRTeleportComponent::EnsureVisualsCreated(int32 NeededSegments)
+{
+	AActor* Owner = GetOwner();
+	if (!Owner || !CylinderMesh) return;
+
+	if (!BeamMID && LaserMaterial)
+	{
+		BeamMID = UMaterialInstanceDynamic::Create(LaserMaterial, this);
+	}
+	if (!CursorMID && CursorMaterial)
+	{
+		CursorMID = UMaterialInstanceDynamic::Create(CursorMaterial, this);
+	}
+
+	UMaterialInterface* SegMat = BeamMID
+		? static_cast<UMaterialInterface*>(BeamMID.Get())
+		: LaserMaterial.Get();
+	UMaterialInterface* MarkMat = CursorMID
+		? static_cast<UMaterialInterface*>(CursorMID.Get())
+		: (CursorMaterial ? CursorMaterial.Get() : SegMat);
+
+	USceneComponent* Root = Owner->GetRootComponent();
+
+	auto SetupComp = [this, Root](UStaticMeshComponent* Comp, UMaterialInterface* Mat)
+		{
+			Comp->SetMobility(EComponentMobility::Movable);
+			Comp->SetStaticMesh(CylinderMesh);
+			if (Mat) Comp->SetMaterial(0, Mat);
+			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Comp->SetGenerateOverlapEvents(false);
+			Comp->SetCastShadow(false);
+			Comp->SetCanEverAffectNavigation(false);
+			Comp->SetUsingAbsoluteLocation(true);
+			Comp->SetUsingAbsoluteRotation(true);
+			Comp->SetUsingAbsoluteScale(true);
+			Comp->SetVisibility(false);
+			if (Root)
+			{
+				Comp->SetupAttachment(Root);
+			}
+			Comp->RegisterComponent();
+		};
+
+	const int32 Cap = FMath::Min(NeededSegments, 64);
+	while (ArcSegments.Num() < Cap)
+	{
+		UStaticMeshComponent* Seg = NewObject<UStaticMeshComponent>(Owner);
+		SetupComp(Seg, SegMat);
+		ArcSegments.Add(Seg);
+	}
+
+	if (!LandingMarker)
+	{
+		LandingMarker = NewObject<UStaticMeshComponent>(Owner);
+		SetupComp(LandingMarker, MarkMat);
+	}
+}
+
+void UVRTeleportComponent::UpdateVisuals(const TArray<FVector>& Points)
+{
+	const int32 NumSegments = FMath::Max(0, Points.Num() - 1);
+	EnsureVisualsCreated(NumSegments);
+
+	const FLinearColor Col = bHasValidDest
+		? FLinearColor(0.f, 0.9f, 1.f, 1.f)
+		: FLinearColor(1.f, 0.1f, 0.1f, 1.f);
+
+	auto ApplyColor = [&Col](UMaterialInstanceDynamic* MID)
+		{
+			if (!MID) return;
+			MID->SetVectorParameterValue(TEXT("Color"), Col);
+			MID->SetVectorParameterValue(TEXT("EmissiveColor"), Col);
+			MID->SetVectorParameterValue(TEXT("Tint"), Col);
+		};
+	ApplyColor(BeamMID);
+	ApplyColor(CursorMID);
+
+	const float XYScale = BeamRadiusCm / 50.f;
+	for (int32 i = 0; i < ArcSegments.Num(); ++i)
+	{
+		UStaticMeshComponent* Seg = ArcSegments[i];
+		if (!Seg) continue;
+
+		if (i < NumSegments)
+		{
+			const FVector& A = Points[i];
+			const FVector& B = Points[i + 1];
+			const FVector Delta = B - A;
+			const float Len = Delta.Size();
+
+			if (Len > 0.1f)
+			{
+				const FVector Mid = (A + B) * 0.5f;
+				const FQuat Rot = FRotationMatrix::MakeFromZ(Delta / Len).ToQuat();
+				Seg->SetWorldLocationAndRotation(Mid, Rot);
+				Seg->SetWorldScale3D(FVector(XYScale, XYScale, Len / 100.f));
+				Seg->SetVisibility(true);
+			}
+			else
+			{
+				Seg->SetVisibility(false);
+			}
+		}
+		else
+		{
+			Seg->SetVisibility(false);
+		}
+	}
+
+	if (LandingMarker)
+	{
+		if (bHasValidDest)
+		{
+			const float MarkerScale = LandingMarkerDiameterCm / 100.f;
+			LandingMarker->SetWorldLocationAndRotation(
+				ValidDestination + FVector(0.f, 0.f, 2.f), FQuat::Identity);
+			LandingMarker->SetWorldScale3D(FVector(MarkerScale, MarkerScale, 0.015f));
+			LandingMarker->SetVisibility(true);
+		}
+		else
+		{
+			LandingMarker->SetVisibility(false);
+		}
+	}
+}
+
+void UVRTeleportComponent::HideVisuals()
+{
+	for (UStaticMeshComponent* Seg : ArcSegments)
+	{
+		if (Seg) Seg->SetVisibility(false);
+	}
+	if (LandingMarker)
+	{
+		LandingMarker->SetVisibility(false);
+	}
 }
